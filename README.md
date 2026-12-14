@@ -77,7 +77,9 @@ cd frontend/demo-website && npm run dev   # Demo site at http://localhost:5174
 
 The backend health check is `GET /api/health`. The CRM frontend and demo website are independent apps. The demo site posts anonymous visitor-only events to the backend; its `VITE_TRACKING_API_URL` can be set in `frontend/demo-website/.env.local`. The backend allows tracking CORS from the demo site's local port only. Do not send personal information through anonymous tracking.
 
-The CRM client reads `VITE_API_BASE_URL` from `frontend/client/.env.local` (copy `frontend/client/.env.example` to get the local default, `http://localhost:3000/api`). The value is available to the client service layer and is public browser configuration; never put credentials or secrets in Vite variables. The existing welcome screen is unchanged and does not yet make API requests.
+The CRM client reads `VITE_API_BASE_URL` from `frontend/client/.env.local` (copy `frontend/client/.env.example` for the same-origin `/api` default). During local development, Vite proxies `/api` to `API_PROXY_TARGET` (default `http://localhost:3000`), so browser requests do not require enabling cross-origin access on the backend. A production web server or reverse proxy must route the client origin's `/api` path to the backend. Vite variables are public browser configuration; never put credentials or secrets in them.
+
+The CRM has backend-connected login and public registration pages, a shared authentication context, protected workspace routes, and a user menu with sign-out. It restores sessions through `GET /api/users/profile`, keeps the one-day access token in tab-scoped `sessionStorage`, and never persists passwords. Registration assigns the standard sales-representative role on the backend. The Dashboard displays live role-appropriate company, lead, campaign, and task analytics. The Companies page supports backend search, filtering, sorting, pagination, and role-authorized create, edit, and delete operations; the other CRM feature pages remain placeholders.
 
 ## Backend functionality
 

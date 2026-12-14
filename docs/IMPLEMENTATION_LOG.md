@@ -361,3 +361,36 @@
 - Added `frontend/client/src/services/api.js` to expose a normalized `VITE_API_BASE_URL`, defaulting to `http://localhost:3000/api`, and a tracked `.env.example` with that local value. The root ignore rules keep local `.env.local` files out of version control; no credentials are included.
 - Documented the client setup and current non-API-connected welcome screen in the root README and architecture guide. Did not add empty feature directories or start CRM pages/features.
 - The client production build and Vite dev-server checks passed; see `docs/TESTING.md`. No dependencies were added.
+
+## Task 51 – Routing and Layout
+
+- Added React Router and routed the application through a shared CRM layout with active Dashboard, Companies, Contacts, Leads, Campaigns, Tasks, Notifications, and Settings navigation, a collapsible desktop sidebar, a tablet/mobile drawer, and a topbar account placeholder.
+- Added placeholder route components for unfinished pages and a not-found page. Kept dashboard data and Company management out of this task.
+- Added a consistent light theme and responsive layout styles. Updated the architecture guide to match the routed client structure.
+- Verified route navigation, active states, root redirect, not-found handling, sidebar collapse, and tablet/mobile open/close behavior in a browser. The production build passed; details are in `docs/TESTING.md`.
+
+## Task 52 – Login and Registration Pages
+
+- Added responsive login and registration pages that call the existing backend authentication endpoints through the shared API service. Added client-side validation matching the backend's name, email, password-length, and 72-byte constraints, password visibility controls, loading states, and API error feedback.
+- Registration sends only name, email, and password and uses the returned account email to direct the user to sign in; it does not offer a role selector or assume the backend returns a token. Successful login stores only the returned one-day JWT in tab-scoped `sessionStorage`; password values are not persisted.
+- Changed the CRM API default to same-origin `/api` and configured a Vite development proxy with a configurable `API_PROXY_TARGET`. This handles browser requests without changing the backend's route-specific CORS policy; production hosting must provide equivalent same-origin routing.
+- No backend code, demo-website files, API contracts, or additional dependencies were changed. Build and live frontend-to-backend checks are recorded in `docs/TESTING.md`.
+
+## Task 53 – Authentication Context and Protected Routes
+
+- Added `AuthProvider` with user/authenticated/loading state, login and registration methods, logout, and startup session restoration through authenticated `GET /api/users/profile`. User state is populated from the safe profile response, not JWT claims or locally editable role data.
+- Added public-only, authenticated, and reusable role-protected route guards, a session-check loading state, preserved login destinations, and an access-denied state. All four backend roles retain access to the current workspace: Dashboard and Company reads allow all four, while other feature routes remain placeholders. Backend authorization remains authoritative.
+- The API client now attaches the session token by default, omits it from public auth requests, and dispatches session-invalid events only for authenticated 401 responses; the context handles concurrent events idempotently. HTTP 403 responses do not clear authentication. The account menu displays the backend profile name/email and signs out through the context.
+- No backend code, new dependencies, refresh-token behavior, or Task 54/55 functionality was added. Build, route, role, and isolated-backend results are recorded in `docs/TESTING.md`.
+
+## Task 54 – Dashboard UI
+
+- Replaced the Dashboard placeholder with a responsive CRM overview using live company, lead, campaign, and task data. Added lead-stage bars, company intent distribution, task-status breakdown, and campaign performance rows with explicit loading, empty, retry, and API error states.
+- The client uses the authenticated profile role and existing role-specific dashboard summary. Where the summary omits metrics, the page uses only authorized analytics routes: Company and Campaign analytics for sales roles, and Lead analytics for the marketing manager. Sales roles retain assigned/team Lead counts; task counts follow the backend summary's visibility scope.
+- Used existing React/CSS and the shared API client; no dependencies or backend routes were changed. Updated the README and architecture guide. Build, syntax, role, and isolated-backend results are recorded in `docs/TESTING.md`.
+
+## Task 55 – Companies Management UI
+
+- Replaced the Companies placeholder with a responsive, backend-connected company list supporting the documented name search, industry and company-size filters, allowlisted sorting, and server-side pagination.
+- Added create, edit, and confirmed-delete workflows for admins and sales managers. Sales representatives and marketing managers retain read-only access. The edit form respects the API's immutable `intentScore` behavior; badges use the documented Low, Medium, and High score ranges.
+- Reused the existing API client and design system without adding dependencies or changing backend or demo-website code. Production build, isolated API/browser checks, role behavior, and cleanup results are recorded in `docs/TESTING.md`.

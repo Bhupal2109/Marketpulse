@@ -599,3 +599,55 @@ The initial npm install attempt was blocked by sandbox DNS access to the npm reg
 - `npm run build -- --outDir /tmp/marketpulse-task50-client-build`: **passed** (16 modules transformed). The existing ignored `frontend/client/dist/` output was not overwritten; temporary build output was removed.
 - Started the Vite development script on a local test port: the page and existing welcome screen returned HTTP 200. Vite transformed the API service with an explicit `VITE_API_BASE_URL`, and a separate run verified the `http://localhost:3000/api` fallback: **passed**. Both temporary dev servers were stopped and their ports verified closed.
 - The frontend example contains only the local API URL; no `.env.local`, dependency, or demo-website changes were added.
+
+## Task 51 Routing and Layout results
+
+- `npm run build -- --outDir /tmp/marketpulse-task51-build`: **passed**.
+- Browser verification passed for all eight workspace routes and active navigation states, the `/` → `/dashboard` redirect, and the not-found page.
+- Browser verification passed for desktop sidebar collapse and tablet/mobile navigation drawer open/close behavior. No dashboard or Company API data was added in this task.
+- The Vite dev server was stopped after testing; its temporary build output was removed. No backend requests or test database were needed.
+
+## Task 52 Login and Registration results
+
+- `cd frontend/client && npm run build -- --outDir /tmp/marketpulse-task52-client-build-final`: **passed**, 34 modules transformed.
+- `node --check` passed for the changed API service, auth service/storage modules, auth validation utility, and Vite config. `git diff --check` passed.
+- A focused Node.js assertion check passed **7** authentication validation cases, including empty required fields, invalid email, the 120-character name limit, eight-character minimum, 72-byte maximum, and multi-byte password byte counting.
+- Started a separate temporary MongoDB process on port 27029 and the backend on port 3301 using only `marketpulse_task52_test`; the CRM Vite server proxied `/api` to that backend. `GET /api/health` through the proxy returned HTTP 200.
+- Browser verification against the real backend passed: client-side required-field errors, password visibility toggle, account registration and the backend-assigned `sales_representative` role, invalid-password login error (HTTP 401), and successful login followed by navigation to `/dashboard`. No password or token value was printed.
+- Mobile viewport verification at 390 × 844 confirmed the registration card fit within the viewport and its submit button remained visible.
+- The backend was gracefully stopped, the exact `marketpulse_task52_test` database was dropped, and the temporary MongoDB, Vite, and backend ports were verified closed. Temporary MongoDB and build directories were removed. No development/application database, backend files, or demo-website files were changed.
+
+## Task 53 Authentication Context and Protected Routes results
+
+- `cd frontend/client && npm run build -- --outDir /tmp/marketpulse-task53-client-build`: **passed**, 38 modules transformed. `node --check` passed for changed `.js` modules; Vite's production build parsed the changed JSX modules. `git diff --check` passed.
+- A focused role helper check passed **9 assertions** for the exact four backend roles, matching and mismatched permissions, and unsupported roles.
+- Browser/API checks used a separate temporary MongoDB on port 27029 and `marketpulse_task53_test`, with four isolated test users. Valid login populated the account menu from `GET /api/users/profile`; invalid credentials showed the backend 401 error without authenticating. Reload restored the session with exactly one profile request.
+- Direct unauthenticated access to `/dashboard` and `/companies` redirected to login. Logout cleared the session token, and later protected navigation again redirected to login. Authenticated navigation to both `/login` and `/register` redirected to `/dashboard`; registration through the context returned to login without storing a token.
+- All four backend roles successfully accessed the guarded workspace, `GET /api/companies`, and `GET /api/dashboard/summary`. A sales representative received HTTP 403 from admin-only `GET /api/users` and remained authenticated.
+- An expired signed JWT was rejected, cleared from session storage, and redirected to login. Three concurrent authenticated requests returning HTTP 401 cleared the token and routed back to login; the provider ignores subsequent unauthorized events after the first. An isolated unsupported-role fixture rendered the access-denied page and could sign out.
+- Repeated interactive login attempts initially reached the backend's existing rate limit (HTTP 429); after restarting only the isolated backend, the final four-role run passed. An initial route assertion expected `/dashboard` despite a saved `/companies` return destination; the app correctly restored the intended destination. A first role-test assertion expected a `status` property on the Company list; it was corrected to check the documented `data`/`pagination` response and passed for all four roles.
+- The backend was gracefully stopped, the exact `marketpulse_task53_test` database was dropped, and temporary server ports and database/build directories were cleaned up. No configured application database, backend source, or demo-website files were changed.
+
+## Task 54 Dashboard UI results
+
+- `cd frontend/client && npm run build -- --outDir /tmp/marketpulse-task54-client-build-final`: **passed**, 40 modules transformed. `node --check` passed for `dashboardService.js` and the shared API service; Vite parsed the JSX modules. `git diff --check` passed.
+- Browser/API checks used a separate MongoDB instance on port 27029 and the `marketpulse_task54_test` database, with the backend on port 3301 and Vite proxying to that isolated backend on port 5189. No application/development database was used.
+- Seeded only isolated fixtures and verified populated dashboards for all four roles against real backend responses:
+  - **Admin:** 3 Companies, 3 total Leads, 1 high-intent Company, 1 active Campaign, and 5 Tasks; Lead stages were 1 new, 1 qualified, and 1 converted.
+  - **Sales manager:** 3 Companies, 3 team-assigned Leads, 1 high-intent Company, 1 active Campaign, and 5 Tasks.
+  - **Sales representative:** 3 Companies, 2 personally assigned Leads, 1 high-intent Company, 1 active Campaign, and 2 visible Tasks.
+  - **Marketing manager:** 3 Companies, 3 Leads from the role-authorized Lead analytics endpoint, 1 high-intent Company, 1 active Campaign, and 1 visible Task.
+- Confirmed company intent breakdown, campaign attribution, role-specific Lead scope, and task visibility/statuses in the rendered page. After removing the 13 seeded CRM records, the live APIs returned zero metrics and the page showed empty states for Leads, Companies, Tasks, and Campaigns.
+- Loading skeletons appeared while dashboard requests were pending. A simulated HTTP 503 and a browser-offline request both showed the error state; retry succeeded after restoring the service/network.
+- Responsive browser checks at 1440, 768, 390, and 320 px found no horizontal overflow after layout settled. Task status panels and campaign rows adapted to narrow screens.
+- The first browser login used Vite's default port-3000 proxy while the isolated backend was on port 3301 and returned 502; setting `API_PROXY_TARGET` to the isolated backend corrected the test setup. An initial delayed fault-injection attempt did not settle; immediate 503 and offline checks then verified the error/retry behavior.
+- No dependencies or backend changes were made. Temporary databases, seeded data, servers, and build outputs were removed after verification; `frontend/demo-website` remained unchanged.
+
+## Task 55 Companies Management UI results
+
+- `cd frontend/client && npm run build -- --outDir /tmp/marketpulse-task55-client-build-final`: **passed**, 43 modules transformed. `node --check` passed for the new company API service; Vite parsed the JSX modules. `git diff --check` was run after the final changes.
+- Backend regression tests ran from `backend/` with an isolated `TEST_MONGO_URI` ending in `_test`: **6 passed, 0 failed**.
+- API and browser checks used a separate MongoDB instance on port 27029, the `marketpulse_task55_ui_test` database, an isolated backend on port 3301, and Vite on port 5189. No configured application/development database was used.
+- With 12 isolated company fixtures, verified listing and pagination, name search, combined industry/company-size filters, sorting, create, update, and delete against the existing API. Invalid client-side input was rejected; editing preserved the API-managed intent score. The API returned the expected authorization denial for write attempts by a sales representative.
+- Browser checks confirmed admin and sales-manager write controls, read-only views for sales representatives and marketing managers, successful create/edit/delete flows, empty results, and recovery after a simulated HTTP 500. Desktop, tablet, and mobile checks at 1440, 768, 390, and 320 px found no document-width overflow; the company table uses its own horizontal scroll on narrow screens.
+- On completion, the browser's isolated session token was cleared, the temporary backend and Vite server were stopped, the isolated database was confirmed absent, and the temporary MongoDB process and data directory were removed. No backend source or `frontend/demo-website` files were changed.
