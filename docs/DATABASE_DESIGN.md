@@ -2,18 +2,19 @@
 
 ## User model
 
-`backend/src/models/User.js` defines the user document shape with Mongoose. The registration controller creates user documents through this schema; login and token-based authentication are not implemented.
+`backend/src/models/User.js` defines user documents. Registration normalizes the email, hashes the password before saving, and assigns the public-registration role. Login issues a one-day JWT; protected HTTP and Socket.IO authentication also check the current User role and `tokenVersion`.
 
 | Field | Type | Rules |
 | --- | --- | --- |
 | `name` | String | Required and trimmed |
 | `email` | String | Required, trimmed, lowercased, valid email format, and unique |
-| `password` | String | Required, at least 8 characters, excluded from query results by default |
+| `password` | String | Required, at least 8 characters, bcrypt hash, excluded from query results by default |
 | `role` | String | Required; one of `admin`, `sales_manager`, `sales_representative`, or `marketing_manager` |
+| `tokenVersion` | Number | Internal credential version; defaults to `0`, nonnegative, excluded from query results by default |
 
-Mongoose timestamps automatically add `createdAt` and `updatedAt`. The email's `unique: true` schema option creates the unique index; it is a database index declaration, not a validator. Duplicate-key rejection depends on MongoDB enforcing that index and was not tested through persistence in Task 3.
+Mongoose timestamps automatically add `createdAt` and `updatedAt`. The email's `unique: true` schema option declares a unique database index; registration also checks normalized email and central error handling returns a conflict for duplicate-key errors.
 
-The password field is only defined and validated by this schema. The registration controller uses the reusable bcrypt helpers in `backend/src/utils/password.js` before saving; the model itself does not hash passwords. Future authentication code can explicitly include the field in a query with `.select('+password')` and use `comparePassword()`. Login is not implemented.
+The model does not hash passwords itself. Controllers use the bcrypt helpers in `backend/src/utils/password.js` before saving and explicitly select `+password` only for login/password verification. Password or role changes increment `tokenVersion`, invalidating older tokens; the counter and password hash are not returned by user APIs.
 
 ## Company model
 
@@ -150,3 +151,15 @@ Mongoose timestamps maintain `createdAt` and `updatedAt`. The `assignedTo` and `
 | `readAt` | Date | Optional; no automatic relationship to `isRead` is imposed by the model |
 
 Mongoose timestamps maintain `createdAt` and `updatedAt`. Two compound indexes support loading a recipient's notifications newest first and loading that recipient's read/unread notifications newest first: `{ recipient: 1, createdAt: -1 }` and `{ recipient: 1, isRead: 1, createdAt: -1 }`. The ObjectId references declare relationships but do not check that referenced records exist. This model stores notification data only; it does not generate or send notifications.
+
+## Collection relationships and deletion behavior
+
+The main relationships are:
+
+- User → owned Companies, Contacts and Leads; Campaign owner; Task creator/assignee; CampaignAccount `addedBy`; Notification recipient.
+- Company → referenced by Contacts, Leads, Activities, CampaignAccount targets and optional Tasks.
+- Campaign → referenced explicitly by Leads and Activities; Companies are associated through CampaignAccount.
+- Lead → optional Contact, Campaign, User owner and Task references.
+- Notification → one recipient and optional Task, Lead, Company or Campaign references.
+
+These are Mongoose ObjectId references, not database-enforced foreign keys. API controllers validate references when creating/updating records according to the endpoint contract. Deleting a record does not cascade or automatically remove references from other collections; API consumers should not assume related records are deleted.

@@ -1,5 +1,23 @@
 # Testing record
 
+## Running current backend checks
+
+Run the backend's complete automated test suite from `backend/`:
+
+```sh
+TEST_MONGO_URI=mongodb://127.0.0.1:27017/marketpulse_test npm test
+```
+
+`TEST_MONGO_URI` must point to a dedicated database name ending in `_test`. Integration suites append a unique `_run_<pid>_<uuid>` database name, refuse the configured application database when it resolves to the same host/database, and drop only that generated database in teardown. Never set `TEST_MONGO_URI` to the development/application database. If the variable is omitted, MongoDB-backed workflow checks are skipped; a passing unit-only portion does not verify API/database behavior.
+
+Run JavaScript syntax checks with:
+
+```sh
+find backend/src backend/tests -name '*.js' -print0 | xargs -0 -n1 node --check
+```
+
+The backend has no separate lint or build script. Frontend build instructions belong to each independent frontend package. For the exported API collection, see [`postman/README.md`](../postman/README.md); importing the JSON does not itself execute requests.
+
 ## Results
 
 - `npm install` in `backend/`: **passed**; 65 packages added, 66 audited, 0 vulnerabilities reported.
@@ -541,3 +559,43 @@ The initial npm install attempt was blocked by sandbox DNS access to the npm reg
 - **PASS:** Task 38 Lead, Task 39 Company, Task 40 Campaign, and Task 41 sales-representative analytics regressions; existing Lead and Task list APIs remained available.
 - The isolated test database was dropped and verified to have zero collections. Full-document snapshots across the original User and CRM collections matched before and after; no original records were changed.
 - No dependencies or persistent test fixtures were added.
+
+## Task 46 API Integration Testing results
+
+- `find backend/src backend/tests -name '*.js' -print0 | xargs -0 -n1 node --check`: **passed**.
+- `TEST_MONGO_URI='mongodb://127.0.0.1:27029/marketpulse_task46_test' npm test` from `backend/`: **6 tests passed, 0 failed, 0 skipped** across the integration-workflow and Task 45 security suites.
+- **PASS:** registration, duplicate registration, login success/failure, profile access, admin-only user listing/deletion, missing/invalid/expired JWT handling, and empty-data analytics.
+- **PASS:** Company, Contact, Campaign, target, Lead, Activity, Task, notification, dashboard, and analytics workflows, including model relationships, safe ownership, CRUD updates/deletions, and role restrictions for all four roles.
+- **PASS:** invalid request fields, invalid IDs, malformed JSON, forbidden operations, missing referenced records, notification ownership isolation, task visibility, lead assignment/stages, and representative self-only analytics.
+- **PASS:** explicit CampaignAccount targets and Lead/Activity attribution, campaign conversion metrics, public tracking rejection of CRM attribution, unchanged Company score from public visitor tracking, and intent scoring calculation.
+- **PASS:** Socket.IO auth middleware joined authenticated users to distinct rooms; the notification emitter targeted only the addressed recipient, returned false for disconnected recipients, and rejected invalid notification IDs.
+- Each test process used its own unique `_run_<pid>_<uuid>` database under a `TEST_MONGO_URI` database ending in `_test`. `listDatabases` confirmed no `marketpulse_task46_test*` database remained. The temporary MongoDB process was stopped and `/tmp/marketpulse-task46-mongo` was removed; the configured application database was not used.
+- The first run exposed incorrect test assumptions about empty representative summaries, pagination placement, and the fake socket interface. Those test-only issues were corrected; the final complete suite passed. No backend defects were identified by this run.
+
+## Task 47 Postman Collection results
+
+- Parsed `postman/MarketPulse.postman_collection.json` and `postman/MarketPulse Local.postman_environment.json` with Node.js: **passed**.
+- Structural verification found **56 requests** across the feature folders, valid JSON request bodies, syntactically valid collection/request test scripts, and no unresolved environment-variable references.
+- Collection examples use placeholders and blank environment credential fields only. No Postman CLI/runtime was installed, so request execution inside Postman was not performed.
+
+## Task 48 Backend Documentation results
+
+- Reviewed the setup, API, architecture, database, testing, implementation-log, and Postman instructions against the current source and exported collection.
+- A Node.js check of local Markdown links in seven documentation files passed; all linked local targets exist.
+- `git diff --check`: **passed**. Documentation-only changes did not require a runtime test run.
+
+## Task 49 Backend Final Testing results
+
+- `DOTENV_CONFIG_PATH=../.env NODE_OPTIONS='--import=dotenv/config' TEST_MONGO_URI='mongodb://127.0.0.1:27017/marketpulse_task49_test' npm test` from `backend/`: **6 passed, 0 failed, 0 skipped**. This includes the API workflow and Task 45 security suites.
+- `find backend/src backend/tests -name '*.js' -print0 | xargs -0 -n1 node --check`: **passed**. Imported the Express app and all **62** backend config, controller, middleware, model, route, service, utility, and validation modules without import errors.
+- Started `server.js` against a separate temporary test database, verified `GET /api/health` returned HTTP 200 and `status: "ok"`, and verified clean SIGTERM shutdown: **passed**.
+- A focused runtime check using Node's built-in WebSocket verified actual Socket.IO authentication, multiple connections for one user, recipient-only notification delivery, isolation from a second user, and false returns for disconnected recipients: **passed**. No Socket.IO client dependency was added.
+- Re-parsed the Postman collection and environment: valid JSON, **56** requests. No backend build or lint script is defined in `backend/package.json`.
+- Integration and Socket.IO test databases were dropped by their harnesses. The startup check created only empty Mongoose collections; after verifying zero documents and that it did not match the configured application database, its exact temporary database was dropped. Final cleanup verification found no Task 49 test databases remaining.
+
+## Task 50 React Frontend Setup results
+
+- Confirmed `frontend/client/` already had React 19, Vite 8, a valid `src/main.jsx` entry point, development/build/preview scripts, and a working welcome screen. Preserved the existing UI and package manifests.
+- `npm run build -- --outDir /tmp/marketpulse-task50-client-build`: **passed** (16 modules transformed). The existing ignored `frontend/client/dist/` output was not overwritten; temporary build output was removed.
+- Started the Vite development script on a local test port: the page and existing welcome screen returned HTTP 200. Vite transformed the API service with an explicit `VITE_API_BASE_URL`, and a separate run verified the `http://localhost:3000/api` fallback: **passed**. Both temporary dev servers were stopped and their ports verified closed.
+- The frontend example contains only the local API URL; no `.env.local`, dependency, or demo-website changes were added.

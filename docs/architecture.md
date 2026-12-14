@@ -1,29 +1,45 @@
-# Initial architecture
+# MarketPulse architecture
 
-MarketPulse begins as three independent applications in one repository:
+MarketPulse contains three independently installed applications:
 
-1. `frontend/client/` is the React and Vite CRM frontend.
-2. `frontend/demo-website/` is a separate React and Vite demo business website.
-3. `backend/` is a Node.js and Express API.
+1. `backend/`: JavaScript Node.js API using Express, Mongoose/MongoDB, JWT/bcrypt, and Socket.IO.
+2. `frontend/client/`: React/Vite CRM client.
+3. `frontend/demo-website/`: separate React/Vite demo site used for anonymous visitor tracking.
 
-Each application owns its dependencies and run scripts. The backend keeps Express configuration in `src/app.js`; `src/server.js` starts the HTTP server. Its initial API surface contains only `GET /api/health`. The two frontends each have their own Vite entry point and welcome page.
+Each application owns its manifest, lockfile, development scripts, and build. The CRM client and demo site are not coupled to the backend process at build time.
 
-The backend source folders (`config`, `models`, `controllers`, `routes`, `middleware`, `services`, and `utils`) provide places for related code. `src/config/db.js` exports a reusable Mongoose connection function. `src/server.js` loads the root `.env`, waits for MongoDB to connect, and only then starts the Express server. If the URI is missing or the connection fails, startup stops with an error.
+## CRM client setup
 
-The connection string is supplied through the root `MONGO_URI` environment variable. Put a private value in a local root `.env` file; `.env.example` shows the variable name with a placeholder. The initial Mongoose model is `src/models/User.js`; no authentication or other domain modules are included.
+The CRM client uses the existing React/Vite entry point (`src/main.jsx`), welcome screen (`src/App.jsx`), and stylesheet (`src/style.css`). `src/services/api.js` exports the normalized API base URL from `VITE_API_BASE_URL`, defaulting to `http://localhost:3000/api`; set it in the ignored `frontend/client/.env.local` using `.env.example` as a reference. Vite `VITE_*` values are bundled for the browser and must not contain secrets. The current welcome screen does not yet make API requests; later CRM tasks can add components, pages, layouts, context, and hooks as needed.
 
-For local macOS development, MongoDB Community Server runs as a Homebrew service and listens on loopback at port 27017. The local MarketPulse database URI is `mongodb://127.0.0.1:27017/marketpulse`; the database is created by MongoDB when data is first written. Homebrew installation and service commands are documented in the README and use MongoDB's official tap.
+## Backend process and request flow
 
-## Notification Socket.IO infrastructure
+`backend/src/server.js` loads the root `.env`, creates one Node HTTP server, attaches Express and Socket.IO to it, connects to MongoDB, and only then starts listening. Startup exits on a missing `MONGO_URI`, failed MongoDB connection, or listener error. `SIGINT` and `SIGTERM` close Socket.IO/HTTP and MongoDB. `backend/src/config/db.js` owns the Mongoose connection; `backend/src/app.js` configures HTTP middleware and mounts API routers.
 
-The backend uses one shared Node HTTP server for Express and Socket.IO. `src/config/socket.js` attaches the Socket.IO server, while `src/services/notificationSocketService.js` owns notification room membership and recipient event delivery.
+Backend responsibilities are separated by route, controller, service, model, middleware, validation, and utility modules. Protected request flow is authentication → role authorization where required → request validation → controller/service/model. `backend/src/middleware/errorHandler.js` is registered after routes. Public tracking has a smaller JSON body limit and its own CORS and rate-limit middleware before it reaches the general API parser. The API currently exposes auth/users, Company, Contact, Lead, Activity, Campaign/CampaignAccount, Task, Notification, dashboard and analytics routes, plus health.
 
-Sockets authenticate with the existing JWT verification utility. The JWT `sub` claim becomes the recipient identity and determines membership in a `user:<recipientId>` room. The service emits `notification:new` only to that recipient room and uses a safe notification field allowlist.
+## Persistence and data relationships
 
-Socket.IO does not create notifications and does not run notification-generation triggers. Notification producers can use the reusable `emitNotificationToRecipient(notificationId)` service in a future task. Frontend Socket.IO integration is outside this architecture phase.
+MongoDB stores Users, Companies, Contacts, Leads, Activities, Campaigns, CampaignAccounts, Tasks, and Notifications as Mongoose collections. ObjectId references represent relationships; MongoDB does not enforce foreign keys. Controllers validate references where the API contract requires it. Deletion does not automatically cascade to related collections.
 
-## Backend authentication and request hardening
+Companies own no embedded Contacts or Leads: those records refer to a Company. Leads can reference a Contact, current assigned User, and an explicitly attributed Campaign. Campaign-to-Company targeting uses the unique `(campaign, company)` CampaignAccount join record. Campaign analytics count only direct Lead and Activity campaign references; Company targeting alone does not imply attribution. Tasks reference their creator and assignee and may reference a Company or Lead. Notifications reference one recipient and optional related CRM records.
 
-HTTP and Socket.IO authentication verify the signed JWT and check its subject, role, and `tokenVersion` against the current User record. Password or role changes increment the hidden token version; those changes and account deletion also disconnect active sockets for that user. Deleted accounts and stale credentials are rejected on subsequent authentication.
+Detailed schemas, enums, indexes, and relationships are documented in [DATABASE_DESIGN.md](DATABASE_DESIGN.md).
 
-The public website tracking endpoint accepts visitor-only events and cannot set CRM Company or Campaign attribution. Authenticated Activity APIs remain the path for CRM-associated events. Login and public tracking have bounded per-process IP rate limits. The Express app sets baseline browser security headers; HSTS is conditional on Express observing a secure request, so TLS-terminating deployments must provide HSTS at the proxy unless proxy trust is intentionally configured.
+## Authentication, authorization, and validation
+
+HTTP requests use a Bearer JWT. Authentication verifies the signature, loads the current User, and matches role and hidden `tokenVersion`; role/password changes increment the version and disconnect active sockets. Authorization remains route-specific. For example, Company and Contact management is limited to admins/sales managers; campaign targeting has a separate role policy; Task record visibility depends on creator/assignee and role; notification access is restricted to the recipient.
+
+Request schemas validate body, path, and query input before controller logic. The centralized error handler returns `{ "status": "error", "message": "..." }`, with safe validation field details and development-only debug frames. Production error responses omit internal details. See [API_DOCUMENTATION.md](API_DOCUMENTATION.md) for all routes, request/response examples, permissions, and validation rules.
+
+## Tracking and intent scoring
+
+The public `POST /api/tracking` endpoint accepts anonymous visitor events only; it rejects CRM Company/Campaign claims and does not update Company scores. Authenticated Activity creation is used for trusted CRM-associated events. Intent scores are calculated by a reusable service from event-type weights and capped at 100; low, medium, and high bands are 0–39, 40–69, and 70–100. The current API has no automatic notification or public-tracking score-generation trigger.
+
+## Socket.IO notifications
+
+Socket.IO uses the same HTTP server, authenticates the current User with the JWT, and joins the socket to `user:<userId>`. `emitNotificationToRecipient(notificationId)` emits only to the notification recipient's room and uses a safe field allowlist. It returns false when no recipient socket is connected. Socket.IO does not persist or generate notifications; REST notification access is independently restricted to the authenticated recipient. The frontend client does not yet integrate the socket transport.
+
+## Environment and deployment boundaries
+
+`MONGO_URI`, `JWT_SECRET`, `PORT`, `NODE_ENV`, and optional `SOCKET_CORS_ORIGINS` are read from the process environment; local private settings belong in the ignored root `.env`. The public tracking and login rate limits are in-memory per process, not a distributed limiter. HSTS is emitted only when Express sees a secure request; a TLS-terminating proxy must set it unless proxy trust is intentionally configured.

@@ -1,0 +1,626 @@
+{
+  "info": {
+    "_postman_id": "f2d75663-aed9-42e5-82d9-0c1db7e31ad1",
+    "name": "MarketPulse API",
+    "description": "Requests follow the implemented Express routes and validation schemas. Set the local environment email/password values, register or log in, then create records in dependency order: Company, Contact, Campaign, Lead, Activity, Task. The Login request saves its JWT and user ID for later requests. Use only a disposable local/test database for write and delete examples. Test roles by logging in as each actual role; public registration creates sales_representative users only. The API has no notification-creation endpoint, so set notificationId to an existing notification ID before read/delete examples. Socket.IO is not a REST request: connect to the server with auth.token={{token}} and listen for notification:new.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const body = pm.response.json();",
+          "pm.test('HTTP success status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+          "pm.test('JSON API response envelope', () => {",
+          "  pm.expect(body).to.be.an('object');",
+          "  pm.expect(body).to.have.any.keys('data', 'status', 'message');",
+          "});"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api", "type": "string" },
+    { "key": "token", "value": "", "type": "string" },
+    { "key": "email", "value": "", "type": "string" },
+    { "key": "password", "value": "", "type": "string" },
+    { "key": "newPassword", "value": "", "type": "string" },
+    { "key": "confirmPassword", "value": "", "type": "string" },
+    { "key": "userId", "value": "", "type": "string" },
+    { "key": "representativeId", "value": "", "type": "string" },
+    { "key": "companyId", "value": "", "type": "string" },
+    { "key": "contactId", "value": "", "type": "string" },
+    { "key": "leadId", "value": "", "type": "string" },
+    { "key": "campaignId", "value": "", "type": "string" },
+    { "key": "taskId", "value": "", "type": "string" },
+    { "key": "activityId", "value": "", "type": "string" },
+    { "key": "notificationId", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Register sales representative",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example User\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/auth/register",
+            "description": "Creates a sales_representative account. Set email and password in the local environment first."
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const body = pm.response.json();",
+                "if (body.data?.user?._id) pm.environment.set('userId', body.data.user._id);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "Log in",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Saves data.token and data.user._id to the token and userId environment variables."
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const body = pm.response.json();",
+                "if (body.data?.token) pm.environment.set('token', body.data.token);",
+                "if (body.data?.user?._id) pm.environment.set('userId', body.data.user._id);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "url": "{{baseUrl}}/health",
+            "description": "Public backend liveness endpoint."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "Get my profile",
+          "request": { "method": "GET", "url": "{{baseUrl}}/users/profile", "description": "Authenticated user's safe profile." }
+        },
+        {
+          "name": "Update my profile",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example User Updated\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/users/profile",
+            "description": "Accepts a non-empty subset of name and email; role and password are protected."
+          }
+        },
+        {
+          "name": "Change my password",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{password}}\",\n  \"newPassword\": \"{{newPassword}}\",\n  \"confirmPassword\": \"{{confirmPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/users/change-password",
+            "description": "Password change increments tokenVersion; log in again to refresh token."
+          }
+        },
+        {
+          "name": "List users (admin)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/users", "description": "Admin-only safe user list." }
+        },
+        {
+          "name": "Get user (admin)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/users/{{userId}}", "description": "Admin-only user details." }
+        },
+        {
+          "name": "Update user role (admin)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"sales_representative\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/users/{{userId}}",
+            "description": "Admin-only; changing a role invalidates that user's existing JWT and sockets."
+          }
+        },
+        {
+          "name": "Delete user (admin)",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/users/{{userId}}", "description": "Admin-only; use only with a disposable test user." }
+        }
+      ]
+    },
+    {
+      "name": "Companies",
+      "item": [
+        {
+          "name": "Create company",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example Industries\",\n  \"industry\": \"Software\",\n  \"companySize\": \"51-200\",\n  \"intentScore\": 70\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/companies",
+            "description": "Admin and sales_manager. Owner is assigned from the JWT."
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const body = pm.response.json();",
+                "if (body.data?.company?._id) pm.environment.set('companyId', body.data.company._id);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "List companies",
+          "request": { "method": "GET", "url": "{{baseUrl}}/companies?search=Example&page=1&limit=10", "description": "All four roles; supports search, industry, companySize, sorting and pagination." }
+        },
+        {
+          "name": "Get company",
+          "request": { "method": "GET", "url": "{{baseUrl}}/companies/{{companyId}}", "description": "All four roles." }
+        },
+        {
+          "name": "Update company",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"location\": \"Toronto\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/companies/{{companyId}}",
+            "description": "Admin and sales_manager; owner and intentScore cannot be changed here."
+          }
+        },
+        {
+          "name": "Delete company",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/companies/{{companyId}}", "description": "Admin and sales_manager; use only for disposable test records." }
+        },
+        {
+          "name": "List high-intent companies",
+          "request": { "method": "GET", "url": "{{baseUrl}}/companies/high-intent?page=1&limit=10", "description": "All four roles; intentScore >= 70." }
+        },
+        {
+          "name": "Company analytics",
+          "request": { "method": "GET", "url": "{{baseUrl}}/companies/analytics?startDate=2026-01-01&endDate=2026-12-31", "description": "All four roles; date range filters creation-based metrics." }
+        }
+      ]
+    },
+    {
+      "name": "Contacts",
+      "item": [
+        {
+          "name": "Create contact",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Taylor\",\n  \"lastName\": \"Morgan\",\n  \"email\": \"taylor@example.test\",\n  \"jobTitle\": \"Director\",\n  \"company\": \"{{companyId}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/contacts",
+            "description": "Admin and sales_manager. The referenced Company must exist."
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const body = pm.response.json();",
+                "if (body.data?.contact?._id) pm.environment.set('contactId', body.data.contact._id);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "List contacts",
+          "request": { "method": "GET", "url": "{{baseUrl}}/contacts", "description": "All four roles." }
+        },
+        {
+          "name": "Get contact",
+          "request": { "method": "GET", "url": "{{baseUrl}}/contacts/{{contactId}}", "description": "All four roles." }
+        },
+        {
+          "name": "Update contact",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jobTitle\": \"VP of Sales\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/contacts/{{contactId}}",
+            "description": "Admin and sales_manager."
+          }
+        },
+        {
+          "name": "Delete contact",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/contacts/{{contactId}}", "description": "Admin and sales_manager." }
+        }
+      ]
+    },
+    {
+      "name": "Campaigns",
+      "item": [
+        {
+          "name": "Create campaign",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example Outreach\",\n  \"type\": \"email\",\n  \"status\": \"active\",\n  \"budget\": 250\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/campaigns",
+            "description": "Admin and sales_manager; owner is assigned from the JWT."
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const body = pm.response.json();",
+                "if (body.data?.campaign?._id) pm.environment.set('campaignId', body.data.campaign._id);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "List campaigns",
+          "request": { "method": "GET", "url": "{{baseUrl}}/campaigns?page=1&limit=10", "description": "All four roles." }
+        },
+        {
+          "name": "Get campaign",
+          "request": { "method": "GET", "url": "{{baseUrl}}/campaigns/{{campaignId}}", "description": "All four roles." }
+        },
+        {
+          "name": "Update campaign",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Updated campaign description\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/campaigns/{{campaignId}}",
+            "description": "Admin, sales_manager and marketing_manager."
+          }
+        },
+        {
+          "name": "Delete campaign",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/campaigns/{{campaignId}}", "description": "Admin and sales_manager." }
+        },
+        {
+          "name": "Campaign analytics",
+          "request": { "method": "GET", "url": "{{baseUrl}}/campaigns/{{campaignId}}/analytics", "description": "Explicit targeting, Activity and Lead attribution metrics." }
+        },
+        {
+          "name": "Campaign performance",
+          "request": { "method": "GET", "url": "{{baseUrl}}/campaigns/performance", "description": "All four roles; summary across campaigns." }
+        },
+        {
+          "name": "Add target companies",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyIds\": [\"{{companyId}}\"]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/campaigns/{{campaignId}}/accounts",
+            "description": "Admin, sales_manager and marketing_manager."
+          }
+        },
+        {
+          "name": "List target companies",
+          "request": { "method": "GET", "url": "{{baseUrl}}/campaigns/{{campaignId}}/accounts?page=1&limit=10", "description": "All four roles." }
+        },
+        {
+          "name": "Remove target company",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/campaigns/{{campaignId}}/accounts/{{companyId}}", "description": "Admin, sales_manager and marketing_manager; removes only the target relationship." }
+        }
+      ]
+    },
+    {
+      "name": "Leads",
+      "item": [
+        {
+          "name": "Create lead",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Jamie\",\n  \"lastName\": \"Quinn\",\n  \"email\": \"jamie@example.test\",\n  \"company\": \"{{companyId}}\",\n  \"campaign\": \"{{campaignId}}\",\n  \"contact\": \"{{contactId}}\",\n  \"source\": \"referral\",\n  \"stage\": \"new\",\n  \"notes\": \"Requested a product overview\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/leads",
+            "description": "Admin and sales_manager. Campaign attribution is explicit; company targeting alone does not attribute a Lead."
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const body = pm.response.json();",
+                "if (body.data?.lead?._id) pm.environment.set('leadId', body.data.lead._id);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "List leads",
+          "request": { "method": "GET", "url": "{{baseUrl}}/leads", "description": "All four roles." }
+        },
+        {
+          "name": "Get lead",
+          "request": { "method": "GET", "url": "{{baseUrl}}/leads/{{leadId}}", "description": "All four roles." }
+        },
+        {
+          "name": "Update lead",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Follow-up scheduled\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/leads/{{leadId}}",
+            "description": "Admin and sales_manager."
+          }
+        },
+        {
+          "name": "Delete lead",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/leads/{{leadId}}", "description": "Admin and sales_manager." }
+        },
+        {
+          "name": "Assign lead",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"owner\": \"{{representativeId}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/leads/{{leadId}}/assign",
+            "description": "Admin and sales_manager; target user must have sales_representative role."
+          }
+        },
+        {
+          "name": "Update lead stage",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stage\": \"qualified\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/leads/{{leadId}}/stage",
+            "description": "All four roles; valid stages are new, contacted, qualified, proposal, converted and lost."
+          }
+        },
+        {
+          "name": "Lead analytics",
+          "request": { "method": "GET", "url": "{{baseUrl}}/leads/analytics?startDate=2026-01-01&endDate=2026-12-31", "description": "All four roles; date range filters Lead creation metrics." }
+        }
+      ]
+    },
+    {
+      "name": "Activities",
+      "item": [
+        {
+          "name": "Create CRM activity",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"company\": \"{{companyId}}\",\n  \"campaign\": \"{{campaignId}}\",\n  \"visitorId\": \"example-visitor\",\n  \"eventType\": \"pricing_page_visit\",\n  \"visitedPage\": \"/pricing\",\n  \"sessionId\": \"example-session\",\n  \"metadata\": { \"source\": \"postman-local\" }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/activities",
+            "description": "Admin and sales_manager. This authenticated endpoint may record explicit CRM references."
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const body = pm.response.json();",
+                "if (body.data?.activity?._id) pm.environment.set('activityId', body.data.activity._id);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "List activities",
+          "request": { "method": "GET", "url": "{{baseUrl}}/activities?eventType=pricing_page_visit&page=1&limit=10", "description": "All four roles; filters are exact." }
+        },
+        {
+          "name": "Get activity",
+          "request": { "method": "GET", "url": "{{baseUrl}}/activities/{{activityId}}", "description": "All four roles. Set activityId manually to an existing Activity ID." }
+        }
+      ]
+    },
+    {
+      "name": "Website Tracking",
+      "item": [
+        {
+          "name": "Record anonymous visitor event",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"visitorId\": \"example-anonymous-visitor\",\n  \"eventType\": \"homepage_visit\",\n  \"visitedPage\": \"/\",\n  \"sessionId\": \"example-session\",\n  \"metadata\": { \"source\": \"postman-local\" }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/tracking",
+            "description": "Public visitor-only endpoint. Company and Campaign attribution fields are intentionally unsupported."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tasks",
+      "item": [
+        {
+          "name": "Create task",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Follow up with Jamie\",\n  \"assignedTo\": \"{{representativeId}}\",\n  \"company\": \"{{companyId}}\",\n  \"lead\": \"{{leadId}}\",\n  \"priority\": \"high\",\n  \"status\": \"pending\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/tasks",
+            "description": "Admin, sales_manager and marketing_manager. createdBy is derived from the JWT."
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const body = pm.response.json();",
+                "if (body.data?.task?._id) pm.environment.set('taskId', body.data.task._id);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "List tasks",
+          "request": { "method": "GET", "url": "{{baseUrl}}/tasks?status=pending&page=1&limit=10", "description": "Authenticated roles; results are restricted by existing task visibility rules." }
+        },
+        {
+          "name": "Get task",
+          "request": { "method": "GET", "url": "{{baseUrl}}/tasks/{{taskId}}", "description": "Authenticated users; invisible tasks return 404." }
+        },
+        {
+          "name": "Update task status",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/tasks/{{taskId}}",
+            "description": "Status permission depends on role and task assignment/creator."
+          }
+        },
+        {
+          "name": "Delete task",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/tasks/{{taskId}}", "description": "Admin/sales_manager for any task; marketing_manager for tasks they created." }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "List my notifications",
+          "request": { "method": "GET", "url": "{{baseUrl}}/notifications?page=1&limit=10", "description": "All roles; returns only notifications owned by the authenticated user." }
+        },
+        {
+          "name": "List my unread notifications",
+          "request": { "method": "GET", "url": "{{baseUrl}}/notifications/unread?page=1&limit=10", "description": "All roles; recipient-scoped." }
+        },
+        {
+          "name": "Mark notification as read",
+          "request": { "method": "PATCH", "url": "{{baseUrl}}/notifications/{{notificationId}}/read", "description": "Set notificationId to an existing notification belonging to the current user." }
+        },
+        {
+          "name": "Mark all my notifications as read",
+          "request": { "method": "PATCH", "url": "{{baseUrl}}/notifications/read-all", "description": "Marks only unread notifications belonging to the current user." }
+        },
+        {
+          "name": "Delete my notification",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/notifications/{{notificationId}}", "description": "Deletes only a notification belonging to the current user." }
+        }
+      ]
+    },
+    {
+      "name": "Dashboard Analytics",
+      "item": [
+        {
+          "name": "Role-based dashboard summary",
+          "request": { "method": "GET", "url": "{{baseUrl}}/dashboard/summary", "description": "All four roles receive only their permitted dashboard metrics." }
+        }
+      ]
+    },
+    {
+      "name": "Sales Representative Analytics",
+      "item": [
+        {
+          "name": "Representative performance",
+          "request": { "method": "GET", "url": "{{baseUrl}}/sales-representatives/performance?representativeId={{representativeId}}&startDate=2026-01-01&endDate=2026-12-31", "description": "Admin and sales_manager may query the team; sales_representative may query only themselves. Marketing managers are denied." }
+        }
+      ]
+    }
+  ]
+}

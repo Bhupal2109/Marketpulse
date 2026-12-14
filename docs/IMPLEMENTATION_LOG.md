@@ -325,3 +325,39 @@
 - Restricted unauthenticated website tracking to visitor-only events; Company/Campaign claims are rejected and public events no longer update intent scores. Added bounded per-IP login and tracking throttles and baseline HTTP security headers.
 - Added focused security tests using a generated isolated test database. No dependency was added and no frontend, business model fields beyond the hidden token-version counter, unrelated API, or notification-generation behavior was changed. No commit or push was performed.
 - Verification results, limitations, and cleanup confirmation are recorded in `docs/TESTING.md`; the detailed security findings and residual deployment risks are recorded in `docs/SECURITY_AUDIT.md`.
+
+## Task 46 – API Integration Testing
+
+- Added `backend/tests/api.integration.test.js` using Node's built-in test runner and a dedicated, uniquely named MongoDB database derived from `TEST_MONGO_URI`. The test refuses to run on the configured application database and drops only its generated database in teardown.
+- Covered registration/login and protected routes; all four roles' Company, Contact, Lead, Activity, Campaign, target, Task, notification, dashboard, and analytics workflows; validation and error responses; explicit campaign attribution; public tracking and intent scoring; notification ownership; and recipient-specific Socket.IO service delivery.
+- Ran the complete available backend test suite, including Task 45 security tests: **6 tests passed, 0 failed, 0 skipped**. Initial test-harness expectation mismatches were corrected and the complete suite rerun successfully.
+- The generated database was verified absent after teardown; the temporary MongoDB process and data directory were removed. No runtime dependency or application API change was made. Detailed results are in `docs/TESTING.md`.
+
+## Task 47 – Postman Collection
+
+- Added a Postman v2.1 collection with 56 requests for the implemented health, authentication, user, Company, Contact, Lead, Activity, tracking, Campaign/targeting, Task, Notification, dashboard, and sales-representative analytics routes.
+- Added inherited Bearer authentication, unauthenticated overrides for public endpoints, login token/user-ID persistence, resource-ID persistence, request examples, descriptions, and success response tests. Added a local environment with blank credential/ID values and a separate four-role usage guide.
+- Verified both exported JSON files parse, all 56 requests have valid request/body definitions, all referenced variables exist, and collection/request test scripts parse. No credentials or dependencies were added. Files are in `postman/`.
+
+## Task 48 – Backend Documentation
+
+- Updated the root setup guide with application boundaries, backend prerequisites, environment variables, startup, test database safety, and documentation/Postman links.
+- Replaced the initial architecture notes with the current backend request flow, route layers, MongoDB relationships, authorization, visitor-only tracking, Socket.IO behavior, and deployment boundaries.
+- Corrected stale User/authentication statements in the database design and documented `tokenVersion`, relationship behavior, and non-cascading deletion.
+- Updated API docs with the implemented role overview, intent scoring boundaries, current JWT behavior, and Postman import/usage instructions. Added repeatable backend test instructions to `docs/TESTING.md`.
+- Documentation was cross-checked against the current Express routes, Mongoose models, validation schemas, server startup, and Postman export. No runtime code or dependency was changed in this task.
+
+## Task 49 – Backend Final Testing
+
+- The complete available backend suite passed against a dedicated `TEST_MONGO_URI`: **6 tests passed, 0 failed, 0 skipped**, including the API integration and Task 45 security suites. JavaScript syntax checks passed.
+- The Express app and all 62 backend config/controller/middleware/model/route/service/utility/validation modules loaded successfully.
+- Started the backend against an isolated temporary database, verified the health endpoint, and confirmed graceful SIGTERM shutdown. A focused real WebSocket runtime check passed for Socket.IO authentication, multiple connections, recipient-only delivery, room isolation, and disconnected recipients.
+- Revalidated Postman JSON structure (56 requests). `backend/package.json` defines no separate build or lint command. No dependencies were added.
+- All temporary Task 49 test databases were verified absent after cleanup. Detailed commands/results are in `docs/TESTING.md`.
+
+## Task 50 – React Frontend Setup
+
+- Verified the existing `frontend/client/` React 19/Vite 8 setup, entry point, scripts, and welcome screen. Preserved the existing UI and all package manifests; did not change `frontend/demo-website/`.
+- Added `frontend/client/src/services/api.js` to expose a normalized `VITE_API_BASE_URL`, defaulting to `http://localhost:3000/api`, and a tracked `.env.example` with that local value. The root ignore rules keep local `.env.local` files out of version control; no credentials are included.
+- Documented the client setup and current non-API-connected welcome screen in the root README and architecture guide. Did not add empty feature directories or start CRM pages/features.
+- The client production build and Vite dev-server checks passed; see `docs/TESTING.md`. No dependencies were added.

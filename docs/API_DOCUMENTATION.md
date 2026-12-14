@@ -107,7 +107,7 @@ The token contains the user's ID (`sub`), current role, and `tokenVersion` as ap
 
 ## JWT authentication middleware
 
-Future protected routes can use the reusable `authMiddleware` from `backend/src/middleware/authMiddleware.js`. Send the login token in the HTTP header:
+Protected routes use the reusable `authMiddleware` from `backend/src/middleware/authMiddleware.js`. Send the login token in the HTTP header:
 
 ```http
 Authorization: Bearer <signed-jwt>
@@ -144,6 +144,19 @@ router.delete('/users/:id', authMiddleware, authorizeRoles('admin'), deleteUser)
 - **HTTP `403`** – the authenticated user has no role or their role is not allowed for this route.
 
 The role middleware trusts only `req.user.role`; it ignores roles supplied in request bodies, query strings, or headers. It does not verify JWTs again or query MongoDB. Company routes use it to enforce the access policy documented below.
+
+### Role permission overview
+
+The route-specific permissions below are the implemented policy; a role name supplied in request data cannot grant access.
+
+| Role | Main capabilities |
+| --- | --- |
+| `admin` | User administration; Company, Contact, Lead, Campaign, and Task management; all permitted reads; platform dashboard and team analytics |
+| `sales_manager` | Company, Contact, Lead, Campaign, and Task management; Campaign target management; team-level sales analytics; no user administration |
+| `sales_representative` | Read CRM records allowed to all roles; update Lead stage; update status on assigned Tasks; view only Tasks visible by the creator/assignee rules and their own sales performance |
+| `marketing_manager` | Read CRM records; update Campaigns and manage Campaign targets; create Tasks under the Task permission policy; view marketing/dashboard data; no sales-team analytics |
+
+Notification operations are recipient-scoped for every role, including admins. Campaign target permissions are separate from Campaign CRUD. Detailed operation-level permissions are listed in the sections below.
 
 ## Centralized Express error handling
 
@@ -622,6 +635,12 @@ Example response:
 
 Tracking CORS is limited to the demo website's local development origins (`http://localhost:5174` and `http://127.0.0.1:5174`), and only the tracking route responds to its preflight requests. Other API routes have no CORS change. CORS is not authentication; the anonymous endpoint remains subject to event spoofing and the per-process limiter is not a shared abuse-control system across multiple backend instances.
 
+## Intent scoring
+
+The reusable backend scoring service assigns points per Activity event: `homepage_visit` 5, `product_page_visit` 10, `pricing_page_visit` 20, `brochure_download` 15, `contact_form_submission` 30, and `repeat_visit` 10. The raw total is capped to a Company score from 0 to 100. Classification boundaries are 0–39 Low Intent, 40–69 Medium Intent, and 70–100 High Intent; the high-intent API uses `intentScore >= 70`.
+
+The scoring utility and Company recalculation service are backend services, not HTTP endpoints. The public tracking endpoint deliberately accepts visitor-only events and does not update Company scores; there is no automatic scoring trigger attached to that public endpoint.
+
 ## Campaign management
 
 All Campaign endpoints require a valid JWT. Authentication runs before role authorization. Responses expose only `_id`, `name`, `description`, `type`, `budget`, `status`, `startDate`, `endDate`, `owner`, `createdAt`, and `updatedAt`; missing optional description or dates are returned as `null`. The owner is set from the authenticated JWT subject on creation and cannot be changed through these APIs.
@@ -869,3 +888,9 @@ The response includes the authenticated `role`. The summary content is role-spec
 Lead and Task group keys come from their schema enums and include zero-count groups. Admin and sales-manager task counts include all Tasks under existing Task permissions. Sales-representative and marketing-manager task counts include only Tasks they created or are assigned, matching Task list visibility. The `salesPerformance` task totals are narrower: they count Tasks assigned to the listed sales representative(s), as defined by Task 41. High-intent Companies use the existing `intentScore >= 70` threshold; active Campaigns use status `active`. Campaign engagement and Lead attribution follow the explicit references described under Campaign analytics.
 
 The role-specific services return zero metrics and empty arrays for empty collections. No query filters or date ranges are supported. Missing/invalid JWTs return HTTP `401`; an authenticated unsupported role returns `403`; an invalid authenticated identity returns `401`. Unexpected errors return a generic HTTP `500`.
+
+## Postman collection
+
+The exported collection and local environment are in [`postman/`](../postman/). Import `MarketPulse.postman_collection.json` and `MarketPulse Local.postman_environment.json` into Postman, choose the local environment, and set test credentials there. The Login request saves the Bearer token and user ID; create requests save the Company, Contact, Campaign, Lead, and Task IDs. Use only a disposable local/test database for write/delete requests. The environment intentionally contains no credentials.
+
+The collection has successful request examples and response status/JSON-envelope checks. Public registration creates only sales representatives. To test the other role policies, log in separately as each role; details and dependency order are in [`postman/README.md`](../postman/README.md). Socket.IO uses a separate `auth.token` handshake and is documented above, not represented as a REST endpoint.

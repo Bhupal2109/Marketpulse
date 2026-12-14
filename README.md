@@ -1,95 +1,105 @@
 # MarketPulse
 
-MarketPulse is an AI-powered B2B Sales and Marketing Intelligence Platform. This repository starts with three independent applications: a CRM frontend, a demo business website, and an Express backend.
+MarketPulse is a multi-application B2B CRM and marketing analytics project. The repository contains an Express/MongoDB backend, a React CRM client, and a separate demo website that submits anonymous visitor events.
 
-## Technology stack
+## Applications and technology
 
-- Frontends: React, Vite, and JavaScript
-- Backend: Node.js, Express, Mongoose, dotenv, bcrypt, jsonwebtoken, and JavaScript
+- `backend/`: Node.js, Express 5, Mongoose, MongoDB, JWT authentication, bcrypt password hashing, and Socket.IO.
+- `frontend/client/`: React and Vite CRM application.
+- `frontend/demo-website/`: independent React/Vite website used to exercise anonymous website tracking.
 
-Each application has its own `package.json` and can be installed and run independently.
+Each application has a separate package manifest, lockfile, dependency installation, and run command. No dependency is shared through a repository-level workspace.
 
-## Repository structure
+## Repository layout
 
 ```text
+backend/
+  src/config/       MongoDB and Socket.IO setup
+  src/controllers/  HTTP controllers
+  src/middleware/   authentication, authorization, validation and errors
+  src/models/       Mongoose schemas
+  src/routes/       API route registration
+  src/services/     analytics, scoring and notification delivery
+  src/validation/   request schemas
+  tests/            Node.js API/security integration tests
 frontend/
-  client/                 Main CRM frontend
-  demo-website/           Separate demo business website
-backend/                  Express API
-docs/                     Architecture, decisions, API, and project notes
+  client/           CRM frontend
+  demo-website/     separate visitor-tracking demo
+docs/               API, architecture, database and testing documentation
+postman/            exported collection and local environment
 ```
 
-## Setup and run
+## Requirements and installation
 
-Use Node.js and npm. From the repository root, install dependencies in each application:
+Use Node.js 22 or newer, npm, and MongoDB 9.0-compatible local/server deployment. Install each app independently:
 
 ```sh
-cd backend && npm install
-cd ../frontend/client && npm install
-cd ../demo-website && npm install
+cd backend && npm ci
+cd ../frontend/client && npm ci
+cd ../demo-website && npm ci
 ```
 
-Before starting the backend, create a root `.env` file and set `MONGO_URI` to your MongoDB connection string and `JWT_SECRET` to a strong private secret. Keep both values private; `.env` is ignored by Git. The root `.env.example` lists the required variable names with placeholders. The backend connects to MongoDB before it starts listening for requests.
+Create a root `.env` using `.env.example` as a variable-name reference. Set private values locally; `.env` and `.env.*` are ignored by Git, while `.env.example` is tracked.
+
+| Variable | Use |
+| --- | --- |
+| `MONGO_URI` | MongoDB connection string for the backend application database |
+| `JWT_SECRET` | Private signing key used for HTTP and Socket.IO tokens |
+| `PORT` | Backend HTTP port; defaults to `3000` |
+| `NODE_ENV` | Environment mode; development error responses can include safe debug frames |
+| `SOCKET_CORS_ORIGINS` | Optional comma-separated Socket.IO origin allowlist |
+
+The backend connects to MongoDB before listening. Startup exits if `MONGO_URI` is missing or the connection/server fails.
 
 ### Local MongoDB on macOS
 
-Install Homebrew using its [official instructions](https://brew.sh/). Then use MongoDB's [official macOS Homebrew instructions](https://www.mongodb.com/docs/manual/administration/install-community-macos/?macos-method=brew):
+Follow MongoDB's [official macOS Homebrew instructions](https://www.mongodb.com/docs/manual/administration/install-community-macos/?macos-method=brew):
 
 ```sh
 brew tap mongodb/brew
-brew trust mongodb/brew
 brew update
 brew install mongodb-community@9.0
 brew services start mongodb-community@9.0
-```
-
-The Community formula includes MongoDB Shell as a recommended dependency. If `mongosh` is still unavailable after installation, install it separately with `brew install mongosh`. Verify the installation and connect locally with:
-
-```sh
-mongod --version
-mongosh --version
-brew services list
 mongosh "mongodb://127.0.0.1:27017/marketpulse"
 ```
 
-The backend's local `.env` settings are `MONGO_URI=mongodb://127.0.0.1:27017/marketpulse`, `PORT=3000`, and `NODE_ENV=development`. Start it with `cd backend && npm run dev` after the MongoDB service is running.
+For local development, a typical root `.env` uses `MONGO_URI=mongodb://127.0.0.1:27017/marketpulse`, `PORT=3000`, and `NODE_ENV=development`; generate a private `JWT_SECRET` rather than copying a placeholder.
 
-The backend's Mongoose model is `backend/src/models/User.js`. `POST /api/auth/register` creates users through that model and hashes passwords with the existing bcrypt utility. `POST /api/auth/login` verifies credentials and returns a one-day JWT. Authenticated users can retrieve or update their own name and email with `GET /api/users/profile` and `PUT /api/users/profile`; role and password are not editable through the profile API. Admin-only user management is also available. See [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md) for endpoint details.
+## Run the applications
 
-### Local demo accounts
-
-With MongoDB running and the root `.env` configured, create or update the four local demo users by running:
+Run each command from its application directory:
 
 ```sh
-cd backend && npm run seed
+cd backend && npm run dev                 # API at http://localhost:3000
+cd frontend/client && npm run dev         # CRM client at http://localhost:5173
+cd frontend/demo-website && npm run dev   # Demo site at http://localhost:5174
 ```
 
-All four accounts use the local-development password `MarketPulseDemoOnly!2026`:
+The backend health check is `GET /api/health`. The CRM frontend and demo website are independent apps. The demo site posts anonymous visitor-only events to the backend; its `VITE_TRACKING_API_URL` can be set in `frontend/demo-website/.env.local`. The backend allows tracking CORS from the demo site's local port only. Do not send personal information through anonymous tracking.
 
-| Email | Role |
-| --- | --- |
-| `admin@marketpulse.local` | `admin` |
-| `manager@marketpulse.local` | `sales_manager` |
-| `sales@marketpulse.local` | `sales_representative` |
-| `marketing@marketpulse.local` | `marketing_manager` |
+The CRM client reads `VITE_API_BASE_URL` from `frontend/client/.env.local` (copy `frontend/client/.env.example` to get the local default, `http://localhost:3000/api`). The value is available to the client service layer and is public browser configuration; never put credentials or secrets in Vite variables. The existing welcome screen is unchanged and does not yet make API requests.
 
-These accounts and this shared password are for local development and demos only. Never use them in production. The seed command updates only these fixed demo email addresses, hashes the password, preserves unrelated records, and can be rerun safely.
+## Backend functionality
 
-Start each application from its own directory:
+The backend provides registration/login, current-user profiles and password changes, admin user management, Companies, Contacts, Leads, Activities, visitor tracking, Campaigns and CampaignAccount targets, Tasks, Notifications, dashboard and detailed analytics, and Socket.IO notification delivery. Authentication checks the current User role/token version; route authorization and record-ownership scopes are applied according to the existing role policies.
+
+Public registration creates only sales representatives. Local demo user seeding is available with `cd backend && npm run seed`; it updates only the four documented local demo accounts. The seed credentials are for disposable development environments only and must never be used in a deployed environment.
+
+For route methods, request/response examples, validation rules, permission details, attribution semantics, and error responses, see [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md). Database relationships are described in [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md), and implementation boundaries are in [docs/architecture.md](docs/architecture.md).
+
+## Testing and builds
+
+The backend test command is `npm test` from `backend/`. API tests require a dedicated `TEST_MONGO_URI` whose database name ends in `_test`; tests create a unique run database and drop only that database. Never point `TEST_MONGO_URI` at the configured application database:
 
 ```sh
-# backend (http://localhost:3000)
-cd backend && npm run dev
-
-# CRM frontend (http://localhost:5173)
-cd frontend/client && npm run dev
-
-# demo website (http://localhost:5174)
-cd frontend/demo-website && npm run dev
+cd backend
+TEST_MONGO_URI=mongodb://127.0.0.1:27017/marketpulse_test npm test
 ```
 
-The demo website sends best-effort visitor events to the backend at `http://localhost:3000` by default. To use another backend URL, copy `frontend/demo-website/.env.example` to `frontend/demo-website/.env.local` and set `VITE_TRACKING_API_URL`. The backend's tracking CORS policy allows the local demo origins on port `5174`; it does not enable CORS for the other API routes. Visitor IDs are stored in local storage and session IDs in session storage. Tracking is anonymous and should not include personal details.
+Without `TEST_MONGO_URI`, MongoDB integration checks are skipped; this does not verify the API workflows. The suite also includes Task 45 security tests. Run syntax checks with:
 
-The backend health endpoint is `GET http://localhost:3000/api/health`; registration and login are `POST /api/auth/register` and `POST /api/auth/login`. Admin-only user management is available at `/api/users` and `/api/users/:id` for list, get, update, and delete operations. See [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md) for request and response details. Each frontend can also be production-built with `npm run build` from its directory.
+```sh
+find backend/src backend/tests -name '*.js' -print0 | xargs -0 -n1 node --check
+```
 
-See [docs/architecture.md](docs/architecture.md) for the initial architecture and [docs/TESTING.md](docs/TESTING.md) for the recorded project checks.
+Build each frontend from its own directory with `npm run build`. See [docs/TESTING.md](docs/TESTING.md) for recorded commands/results and [postman/README.md](postman/README.md) for collection import and role testing.
